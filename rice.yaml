@@ -1,0 +1,33 @@
+pkg_cmd:
+  - name: pacman 
+    cmd: sudo pacman -S --needed --noconfirm
+    enable: false
+    pkgs:
+      - helix
+      - firefox
+
+  - name: yay
+    cmd: yay -S --needed --noconfirm
+    enable: false
+    pkgs:
+      - helium-browser-bin
+
+pre_cmd:
+  - name: install yay
+    enable: false
+    cmds:
+      - sudo pacman -S --needed --noconfirm base-devel git
+      - cd /tmp
+      - git clone https://aur.archlinux.org/yay-bin.git
+      - cd yay-bin
+      - makepkg -si --noconfirm
+      - cd /tmp
+      - rm -rf yay-bin
+
+post_cmd:
+  - name: setup git config
+    enable: true
+    cmds:
+      - git config --global core.editor helix
+      - git config --global init.defaultBranch main
+  
