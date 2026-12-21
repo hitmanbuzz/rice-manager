@@ -24,10 +24,19 @@ pre_cmd:
       - cd /tmp
       - rm -rf yay-bin
 
+  - name: create dir in tmp
+    cmds:
+      - cd /tmp
+      - mkdir dumb
+
 post_cmd:
   - name: setup git config
-    enable: true
+    enable: false
     cmds:
       - git config --global core.editor helix
       - git config --global init.defaultBranch main
-  
+
+  - name: enable system services
+    enable: false
+    cmds:
+       - sudo systemctl enable --now bluetooth NetworkManager upower power-profiles-daemon
