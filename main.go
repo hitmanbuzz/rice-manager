@@ -51,8 +51,12 @@ func exec_cmd(cmd string) error {
 
 	c.Dir = currDir
 	c.Stdin = os.Stdin
-	c.Stdout = os.Stdout
-	c.Stderr = os.Stderr
+
+	// TODO: log stdout and stderr to file (log file)
+	// c.Stdout = os.Stdout
+	// c.Stderr = os.Stderr
+
+	// NOTE: store sucess and failed cmds (task) to database (sqlite)
 
 	err = c.Run()
 	if err != nil {
@@ -68,7 +72,9 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 		return
 	}
 
-	fmt.Printf("[%sSTARTING%s %s]\n", CYAN_COLOR, RESET_COLOR, cmd_type)
+	fmt.Println("╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦")
+	fmt.Printf("[%sSTARTING%s] %s\n", PURPLE_COLOR, RESET_COLOR, cmd_type)
+	fmt.Println("╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩")
 	for i := range len(cmd) {
 		if cmd[i].Enable == nil {
 			defaultEnable := true
@@ -76,7 +82,7 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 		}
 
 		if *cmd[i].Enable == false {
-			fmt.Printf("[%sIGNORE%s] %s: %s\n", BLUE_COLOR, RESET_COLOR, cmd_type, cmd[i].Name)
+			fmt.Printf("[%sSKIP%s] %s: %s\n", BLUE_COLOR, RESET_COLOR, cmd_type, cmd[i].Name)
 			continue
 		}
 
@@ -112,7 +118,7 @@ func (m *Manager) handlePkg() {
 		}
 
 		if *m.PkgCmd[i].Enable == false {
-			fmt.Printf("[%sIGNORE%s] PKG_CMD: %s\n", YELLOW_COLOR, RESET_COLOR, m.PkgCmd[i].Name)
+			fmt.Printf("[%sSKIP%s] PKG_CMD: %s\n", BLUE_COLOR, RESET_COLOR, m.PkgCmd[i].Name)
 			continue
 		}
 
@@ -121,11 +127,14 @@ func (m *Manager) handlePkg() {
 			continue
 		}
 
-		fmt.Printf("[%sSTARTING%s PKG_CMD - %s]\n", CYAN_COLOR, RESET_COLOR, strings.ToUpper(m.PkgCmd[i].Name))
+		fmt.Println("╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦")
+		fmt.Printf("[%sSTARTING%s] PKG_CMD - %s\n", PURPLE_COLOR, RESET_COLOR, strings.ToUpper(m.PkgCmd[i].Name))
+		fmt.Println("╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩")
 
 		for _, pkg := range m.PkgCmd[i].Pkgs {
 			cmd := fmt.Sprintf("%s %s", m.PkgCmd[i].Cmd, pkg)
 
+			fmt.Println("―――――――――――――――――――――――――――――――――")
 			fmt.Printf("[INSTALLING] %s: %s\n", m.PkgCmd[i].Name, pkg)
 			err := exec_cmd(cmd)
 			if err != nil {
@@ -134,7 +143,10 @@ func (m *Manager) handlePkg() {
 			}
 
 			fmt.Printf("[%sINSTALLED%s] PKG_CMD: %s => %s\n", GREEN_COLOR, RESET_COLOR, m.PkgCmd[i].Name, pkg)
+			fmt.Println("―――――――――――――――――――――――――――――――――")
 		}
+
+		fmt.Println()
 	}
 
 	fmt.Println()
