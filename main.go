@@ -31,7 +31,7 @@ type Manager struct {
 	f *os.File
 }
 
-const LOG_FILE = "rice_manager_log.txt"
+const LOG_FILE = "rice_manager.log"
 
 // write on file and stdout
 func (m *Manager) Write(msg string) {

@@ -5,8 +5,10 @@ It is use for installing `packages` and execute shell commands
 
 ## Build
 
+Requirement: `Make`
+
 ```
-go build -trimpath -ldflags="-s -w" .
+make build
 ```
 
 ## Usage:
