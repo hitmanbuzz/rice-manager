@@ -98,18 +98,19 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 
 		cmds := strings.Join(cmd[i].Cmds, "\n")
 
-		fmt.Printf("[EXECUTING] %s - %s\n", cmd_type, cmd[i].Name)
+		m.Write(fmt.Sprintf("[EXECUTING] %s - %s\n", cmd_type, cmd[i].Name))
 		err := m.exec_cmd(cmds)
 		if err != nil {
 			arr := strings.Split(cmds, "\n")
 			all_cmds := strings.Join(arr, ", ")
 			m.Write(fmt.Sprintf("[ERROR] %s: %s => [%s]\n", cmd_type, cmd[i].Name, all_cmds))
+			continue
 		}
 
 		m.Write(fmt.Sprintf("[DONE] %s: %s\n", cmd_type, cmd[i].Name))
 	}
 
-	fmt.Println()
+	m.Write("\n")
 }
 
 func (m *Manager) handlePkg() {
