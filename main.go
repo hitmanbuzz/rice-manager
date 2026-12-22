@@ -1,25 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/goccy/go-yaml"
-)
-
-// https://gist.github.com/JBlond/2fea43a3049b38287e5e9cefc87b2124
-
-// BRIGHT FG COLOR VERSION
-const (
-	RESET_COLOR  = "\033[0m"
-	RED_COLOR    = "\033[91m"
-	GREEN_COLOR  = "\033[92m"
-	YELLOW_COLOR = "\033[93m"
-	BLUE_COLOR   = "\033[94m"
-	PURPLE_COLOR = "\033[95m"
-	CYAN_COLOR   = "\033[96m"
 )
 
 type PkgCmd struct {
@@ -39,9 +28,29 @@ type Manager struct {
 	PkgCmd  []PkgCmd `yaml:"pkg_cmd"`
 	PreCmd  []Cmd    `yaml:"pre_cmd"`
 	PostCmd []Cmd    `yaml:"post_cmd"`
+
+	f      *os.File
+	writer bytes.Buffer
 }
 
-func exec_cmd(cmd string) error {
+const LOG_FILE = "rice_manager_log.txt"
+
+// write on file and stdout
+func (m *Manager) Write(msg string) {
+	if msg == "\n" {
+		fmt.Fprintf(&m.writer, "%s", msg)
+	} else {
+		now := time.Now().Local().Format("Jan 2, 2006 - 3:04 PM")
+		fmt.Fprintf(&m.writer, "%s: %s", now, msg)
+	}
+
+	fmt.Printf("%s", msg)
+
+	m.f.Write(m.writer.Bytes())
+	m.writer.Reset()
+}
+
+func (m *Manager) exec_cmd(cmd string) error {
 	c := exec.Command("sh", "-ec", cmd)
 
 	currDir, err := os.Getwd()
@@ -52,9 +61,8 @@ func exec_cmd(cmd string) error {
 	c.Dir = currDir
 	c.Stdin = os.Stdin
 
-	// TODO: log stdout and stderr to file (log file)
-	// c.Stdout = os.Stdout
-	// c.Stderr = os.Stderr
+	c.Stdout = m.f
+	c.Stderr = m.f
 
 	// NOTE: store sucess and failed cmds (task) to database (sqlite)
 
@@ -68,13 +76,12 @@ func exec_cmd(cmd string) error {
 
 func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 	if len(cmd) == 0 {
-		fmt.Printf("[%sWARN%s] %s: no cmds to execute\n", YELLOW_COLOR, RESET_COLOR, cmd_type)
+		m.Write(fmt.Sprintf("[WARN] %s: no cmds to execute\n", cmd_type))
 		return
 	}
 
-	fmt.Println("╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦")
-	fmt.Printf("[%sSTARTING%s] %s\n", PURPLE_COLOR, RESET_COLOR, cmd_type)
-	fmt.Println("╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩")
+	m.Write(fmt.Sprintf("[STARTING] %s\n", cmd_type))
+
 	for i := range len(cmd) {
 		if cmd[i].Enable == nil {
 			defaultEnable := true
@@ -82,24 +89,24 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 		}
 
 		if *cmd[i].Enable == false {
-			fmt.Printf("[%sSKIP%s] %s: %s\n", BLUE_COLOR, RESET_COLOR, cmd_type, cmd[i].Name)
+			m.Write(fmt.Sprintf("[SKIP] %s: %s\n", cmd_type, cmd[i].Name))
 			continue
 		}
 
 		if len(cmd[i].Cmds) == 0 {
-			fmt.Printf("[%sWARN%s] %s: %s => no cmds to execute\n", YELLOW_COLOR, RESET_COLOR, cmd_type, cmd[i].Name)
+			m.Write(fmt.Sprintf("[WARN] %s: %s => no cmds to execute\n", cmd_type, cmd[i].Name))
 			continue
 		}
 
 		cmds := strings.Join(cmd[i].Cmds, "\n")
 
 		fmt.Printf("[EXECUTING] %s - %s\n", cmd_type, cmd[i].Name)
-		err := exec_cmd(cmds)
+		err := m.exec_cmd(cmds)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "[%sERROR%s] %s: %s => `%s`\n", RED_COLOR, RESET_COLOR, cmd_type, cmd[i].Name, strings.TrimSpace(cmds))
+			m.Write(fmt.Sprintf("[ERROR] %s: %s => `%s`\n", cmd_type, cmd[i].Name, strings.TrimSpace(cmds)))
 		}
 
-		fmt.Printf("[%sDONE%s] %s: %s\n", GREEN_COLOR, RESET_COLOR, cmd_type, cmd[i].Name)
+		m.Write(fmt.Sprintf("[DONE] %s: %s\n", cmd_type, cmd[i].Name))
 	}
 
 	fmt.Println()
@@ -107,7 +114,7 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 
 func (m *Manager) handlePkg() {
 	if len(m.PkgCmd) == 0 {
-		fmt.Printf("[%sWARN%s] PKG_CMD: no pkg_manager\n", YELLOW_COLOR, RESET_COLOR)
+		m.Write("[WARN] PKG_CMD: no pkg_manager\n")
 		return
 	}
 
@@ -118,38 +125,33 @@ func (m *Manager) handlePkg() {
 		}
 
 		if *m.PkgCmd[i].Enable == false {
-			fmt.Printf("[%sSKIP%s] PKG_CMD: %s\n", BLUE_COLOR, RESET_COLOR, m.PkgCmd[i].Name)
+			m.Write(fmt.Sprintf("[SKIP] PKG_CMD: %s\n\n", m.PkgCmd[i].Name))
 			continue
 		}
 
 		if len(m.PkgCmd[i].Pkgs) == 0 {
-			fmt.Printf("[%sWARN%s] PKG_CMD: %s => no packages to install\n", YELLOW_COLOR, RESET_COLOR, m.PkgCmd[i].Name)
+			m.Write(fmt.Sprintf("[WARN] PKG_CMD: %s => no packages to install\n", m.PkgCmd[i].Name))
 			continue
 		}
 
-		fmt.Println("╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦╦")
-		fmt.Printf("[%sSTARTING%s] PKG_CMD - %s\n", PURPLE_COLOR, RESET_COLOR, strings.ToUpper(m.PkgCmd[i].Name))
-		fmt.Println("╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩╩")
+		m.Write(fmt.Sprintf("[STARTING] PKG_CMD - %s\n", strings.ToUpper(m.PkgCmd[i].Name)))
 
 		for _, pkg := range m.PkgCmd[i].Pkgs {
 			cmd := fmt.Sprintf("%s %s", m.PkgCmd[i].Cmd, pkg)
 
-			fmt.Println("―――――――――――――――――――――――――――――――――")
-			fmt.Printf("[INSTALLING] %s: %s\n", m.PkgCmd[i].Name, pkg)
-			err := exec_cmd(cmd)
+			m.Write(fmt.Sprintf("[INSTALLING] %s: %s\n", m.PkgCmd[i].Name, pkg))
+
+			err := m.exec_cmd(cmd)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "[ERROR] PKG_CMD: %s => `%s`\n", m.PkgCmd[i].Name, cmd)
+				m.Write(fmt.Sprintf("[ERROR] PKG_CMD: %s => `%s`\n", m.PkgCmd[i].Name, cmd))
 				continue
 			}
 
-			fmt.Printf("[%sINSTALLED%s] PKG_CMD: %s => %s\n", GREEN_COLOR, RESET_COLOR, m.PkgCmd[i].Name, pkg)
-			fmt.Println("―――――――――――――――――――――――――――――――――")
+			m.Write(fmt.Sprintf("[INSTALLED] PKG_CMD: %s => %s\n", m.PkgCmd[i].Name, pkg))
 		}
 
-		fmt.Println()
+		m.Write("\n")
 	}
-
-	fmt.Println()
 }
 
 func (m *Manager) Run() {
@@ -174,12 +176,23 @@ func main() {
 		return
 	}
 
+	f, err := os.OpenFile(LOG_FILE, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		// NOTE: we don't exit the program since logging is not necessary required for the program to work
+		fmt.Fprintf(os.Stderr, "[WARN] failed to open log file: %v\n", err)
+	}
+
+	defer f.Close()
+
 	var m Manager
 	err = yaml.UnmarshalWithOptions(data, &m, yaml.DisallowUnknownField())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to parse cfg yaml file: %v\n", err)
 		return
 	}
+
+	m.f = f
+	m.writer = bytes.Buffer{}
 
 	m.Run()
 }
