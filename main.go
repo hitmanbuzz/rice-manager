@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -29,25 +28,24 @@ type Manager struct {
 	PreCmd  []Cmd    `yaml:"pre_cmd"`
 	PostCmd []Cmd    `yaml:"post_cmd"`
 
-	f      *os.File
-	writer bytes.Buffer
+	f *os.File
 }
 
 const LOG_FILE = "rice_manager_log.txt"
 
 // write on file and stdout
 func (m *Manager) Write(msg string) {
+	var output strings.Builder
+
 	if msg == "\n" {
-		fmt.Fprintf(&m.writer, "%s", msg)
+		output.WriteString(msg)
 	} else {
 		now := time.Now().Local().Format("Jan 2, 2006 - 3:04 PM")
-		fmt.Fprintf(&m.writer, "%s: %s", now, msg)
+		fmt.Fprintf(&output, "%s: %s", now, msg)
 	}
 
 	fmt.Printf("%s", msg)
-
-	m.f.Write(m.writer.Bytes())
-	m.writer.Reset()
+	m.f.WriteString(output.String())
 }
 
 func (m *Manager) exec_cmd(cmd string) error {
@@ -103,7 +101,9 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 		fmt.Printf("[EXECUTING] %s - %s\n", cmd_type, cmd[i].Name)
 		err := m.exec_cmd(cmds)
 		if err != nil {
-			m.Write(fmt.Sprintf("[ERROR] %s: %s => `%s`\n", cmd_type, cmd[i].Name, strings.TrimSpace(cmds)))
+			arr := strings.Split(cmds, "\n")
+			all_cmds := strings.Join(arr, ", ")
+			m.Write(fmt.Sprintf("[ERROR] %s: %s => [%s]\n", cmd_type, cmd[i].Name, all_cmds))
 		}
 
 		m.Write(fmt.Sprintf("[DONE] %s: %s\n", cmd_type, cmd[i].Name))
@@ -155,6 +155,16 @@ func (m *Manager) handlePkg() {
 }
 
 func (m *Manager) Run() {
+	f, err := os.OpenFile(LOG_FILE, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		// NOTE: we don't exit the program since logging is not necessary required for the program to work
+		fmt.Fprintf(os.Stderr, "[WARN] failed to open log file: %v\n", err)
+	}
+
+	m.f = f
+	defer f.Close()
+
+	// run cmd
 	m.handleCmd(m.PreCmd, "PRE_CMD")
 	m.handlePkg()
 	m.handleCmd(m.PostCmd, "POST_CMD")
@@ -176,23 +186,12 @@ func main() {
 		return
 	}
 
-	f, err := os.OpenFile(LOG_FILE, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err != nil {
-		// NOTE: we don't exit the program since logging is not necessary required for the program to work
-		fmt.Fprintf(os.Stderr, "[WARN] failed to open log file: %v\n", err)
-	}
-
-	defer f.Close()
-
 	var m Manager
 	err = yaml.UnmarshalWithOptions(data, &m, yaml.DisallowUnknownField())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to parse cfg yaml file: %v\n", err)
 		return
 	}
-
-	m.f = f
-	m.writer = bytes.Buffer{}
 
 	m.Run()
 }
