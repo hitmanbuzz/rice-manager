@@ -28,7 +28,8 @@ type Manager struct {
 	PreCmd  []Cmd    `yaml:"pre_cmd"`
 	PostCmd []Cmd    `yaml:"post_cmd"`
 
-	f *os.File
+	f       *os.File
+	homeDir string
 }
 
 const LOG_FILE = "rice_manager.log"
@@ -96,12 +97,27 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 			continue
 		}
 
-		cmds := strings.Join(cmd[i].Cmds, "\n")
+		var cmds strings.Builder
+
+		for _, c := range cmd[i].Cmds {
+			var new_cmd strings.Builder
+
+			for i := range len(c) {
+				if c[i] == '~' {
+					new_cmd.WriteString(m.homeDir)
+				} else {
+					new_cmd.WriteByte(c[i])
+				}
+			}
+
+			cmds.WriteString(new_cmd.String())
+			cmds.WriteByte('\n')
+		}
 
 		m.Write(fmt.Sprintf("[EXECUTING] %s - %s\n", cmd_type, cmd[i].Name))
-		err := m.exec_cmd(cmds)
+		err := m.exec_cmd(cmds.String())
 		if err != nil {
-			arr := strings.Split(cmds, "\n")
+			arr := strings.Split(cmds.String(), "\n")
 			all_cmds := strings.Join(arr, ", ")
 			m.Write(fmt.Sprintf("[ERROR] %s: %s => [%s]\n", cmd_type, cmd[i].Name, all_cmds))
 			continue
@@ -158,12 +174,20 @@ func (m *Manager) handlePkg() {
 func (m *Manager) Run() {
 	f, err := os.OpenFile(LOG_FILE, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
-		// NOTE: we don't exit the program since logging is not necessary required for the program to work
+		// NOTE: we don't exit the program since logging is not necessarily required for the program to work
 		fmt.Fprintf(os.Stderr, "[WARN] failed to open log file: %v\n", err)
 	}
 
 	m.f = f
 	defer f.Close()
+
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[ERROR] no user home dir found: %v\n", err)
+		os.Exit(69)
+	}
+
+	m.homeDir = homeDir
 
 	// run cmd
 	m.handleCmd(m.PreCmd, "PRE_CMD")
