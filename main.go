@@ -117,9 +117,29 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 		m.Write(fmt.Sprintf("[EXECUTING] %s - %s\n", cmd_type, cmd[i].Name))
 		err := m.exec_cmd(cmds.String())
 		if err != nil {
-			arr := strings.Split(cmds.String(), "\n")
-			all_cmds := strings.Join(arr, ", ")
-			m.Write(fmt.Sprintf("[ERROR] %s: %s => [%s]\n", cmd_type, cmd[i].Name, all_cmds))
+			var allCmds strings.Builder
+
+			isStart := true
+			for i, taskChar := range cmds.String() {
+				if taskChar == '\n' {
+					allCmds.WriteString("'")
+
+					if i != len(cmds.String())-1 {
+						allCmds.WriteString(", ")
+					}
+
+					isStart = true
+				} else {
+					if isStart {
+						allCmds.WriteByte('\'')
+						isStart = false
+					}
+
+					allCmds.WriteRune(taskChar)
+				}
+			}
+
+			m.Write(fmt.Sprintf("[ERROR] %s: %s => [%s]\n", cmd_type, cmd[i].Name, allCmds.String()))
 			continue
 		}
 
