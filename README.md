@@ -24,13 +24,14 @@ rice_manager <config-yaml-file>
 ### Package
 
 It will use the package manager you put on the config<br>
-For example, on `Arch` pacman is the package manager so we put the prefix command for the pacman<br>
+For example, on `Arch` pacman is the package manager so we put the prefix (without the package name) command for the pacman<br>
 `sudo pacman -S --needed --noconfirm`
 
-And the program will insert the `package` name to the prefix and will result in this format:<br>
+And the program will insert the `package` name to the suffix (front) and will result in this format:<br>
 `sudo pacman -S --needed --noconfirm <package>`
 
-You can put any package manager name as long it exists on your system. Like `apt`, `pacman`, `flatpak`, etc but you need to make sure you put a correct `prefix` allowed by the package manager
+You can put any package manager name as long it exists on your system<br>
+Like `apt`, `pacman`, `flatpak`, etc but you need to make sure you put a correct `prefix` command allowed by the package manager
 
 ### Pre and Post
 
