@@ -32,20 +32,37 @@ type Manager struct {
 	homeDir string
 }
 
-const LOG_FILE = "rice_manager.log"
+const (
+	LOG_FILE = "rice_manager.log"
+
+	RED_COLOR    = "\033[31m"
+	GREEN_COLOR  = "\033[32m"
+	YELLOW_COLOR = "\033[33m"
+	BLUE_COLOR   = "\033[34m"
+	PURPLE_COLOR = "\033[35m"
+	CYAN_COLOR   = "\033[36m"
+	RESET_COLOR  = "\033[0m"
+)
+
+// (stdoutText, fileText)
+func FormatText(c string, header string, msg string) (string, string) {
+	stdoutText := fmt.Sprintf("[%s%s%s] %s", c, header, RESET_COLOR, msg)
+	fileText := fmt.Sprintf("[%s] %s", header, msg)
+	return stdoutText, fileText
+}
 
 // write on file and stdout
-func (m *Manager) Write(msg string) {
+func (m *Manager) Write(fileText string, stdoutText string) {
 	var output strings.Builder
 
-	if msg == "\n" {
-		output.WriteString(msg)
+	if fileText == "\n" {
+		output.WriteString(fileText)
 	} else {
 		now := time.Now().Local().Format("Jan 2, 2006 - 3:04 PM")
-		fmt.Fprintf(&output, "%s: %s", now, msg)
+		fmt.Fprintf(&output, "%s: %s", now, fileText)
 	}
 
-	fmt.Printf("%s", msg)
+	fmt.Printf("%s", stdoutText)
 	m.f.WriteString(output.String())
 }
 
@@ -75,11 +92,13 @@ func (m *Manager) exec_cmd(cmd string) error {
 
 func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 	if len(cmd) == 0 {
-		m.Write(fmt.Sprintf("[WARN] %s: no cmds to execute\n", cmd_type))
+		stdoutText, fileText := FormatText(YELLOW_COLOR, "WARN", fmt.Sprintf("%s: no cmds to execute", cmd_type))
+		m.Write(fileText, stdoutText)
 		return
 	}
 
-	m.Write(fmt.Sprintf("[STARTING] %s\n", cmd_type))
+	stdoutText, fileText := FormatText(YELLOW_COLOR, "STARTING", fmt.Sprintf("%s\n", cmd_type))
+	m.Write(fileText, stdoutText)
 
 	for i := range len(cmd) {
 		if cmd[i].Enable == nil {
@@ -88,12 +107,14 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 		}
 
 		if *cmd[i].Enable == false {
-			m.Write(fmt.Sprintf("[SKIP] %s: %s\n", cmd_type, cmd[i].Name))
+			stdoutText, fileText := FormatText(CYAN_COLOR, "SKIP", fmt.Sprintf("%s: %s\n", cmd_type, cmd[i].Name))
+			m.Write(fileText, stdoutText)
 			continue
 		}
 
 		if len(cmd[i].Cmds) == 0 {
-			m.Write(fmt.Sprintf("[WARN] %s: %s => no cmds to execute\n", cmd_type, cmd[i].Name))
+			stdoutText, fileText := FormatText(CYAN_COLOR, "SKIP", fmt.Sprintf("%s: %s => no cmds to execute\n", cmd_type, cmd[i].Name))
+			m.Write(fileText, stdoutText)
 			continue
 		}
 
@@ -114,7 +135,8 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 			cmds.WriteByte('\n')
 		}
 
-		m.Write(fmt.Sprintf("[EXECUTING] %s - %s\n", cmd_type, cmd[i].Name))
+		stdoutText, fileText := FormatText(PURPLE_COLOR, "EXECUTING", fmt.Sprintf("%s: %s\n", cmd_type, cmd[i].Name))
+		m.Write(fileText, stdoutText)
 		err := m.exec_cmd(cmds.String())
 		if err != nil {
 			var allCmds strings.Builder
@@ -139,19 +161,22 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 				}
 			}
 
-			m.Write(fmt.Sprintf("[ERROR] %s: %s => [%s]\n", cmd_type, cmd[i].Name, allCmds.String()))
+			stdoutText, fileText := FormatText(RED_COLOR, "ERROR", fmt.Sprintf("%s: %s => [%s]\n", cmd_type, cmd[i].Name, allCmds.String()))
+			m.Write(fileText, stdoutText)
 			continue
 		}
 
-		m.Write(fmt.Sprintf("[DONE] %s: %s\n", cmd_type, cmd[i].Name))
+		stdoutText, fileText = FormatText(GREEN_COLOR, "DONE", fmt.Sprintf("%s: %s\n", cmd_type, cmd[i].Name))
+		m.Write(fileText, stdoutText)
 	}
 
-	m.Write("\n")
+	m.Write("\n", "\n")
 }
 
 func (m *Manager) handlePkg() {
 	if len(m.PkgCmd) == 0 {
-		m.Write("[WARN] PKG_CMD: no pkg_manager\n")
+		stdoutText, fileText := FormatText(YELLOW_COLOR, "WARN", "PKG_CMD: no pkg_manager\n")
+		m.Write(fileText, stdoutText)
 		return
 	}
 
@@ -162,32 +187,38 @@ func (m *Manager) handlePkg() {
 		}
 
 		if *m.PkgCmd[i].Enable == false {
-			m.Write(fmt.Sprintf("[SKIP] PKG_CMD: %s\n\n", m.PkgCmd[i].Name))
+			stdoutText, fileText := FormatText(CYAN_COLOR, "SKIP", fmt.Sprintf("PKG_CMD: %s\n\n", m.PkgCmd[i].Name))
+			m.Write(fileText, stdoutText)
 			continue
 		}
 
 		if len(m.PkgCmd[i].Pkgs) == 0 {
-			m.Write(fmt.Sprintf("[WARN] PKG_CMD: %s => no packages to install\n", m.PkgCmd[i].Name))
+			stdoutText, fileText := FormatText(YELLOW_COLOR, "WARN", fmt.Sprintf("PKG_CMD: %s => no packages to install \n", m.PkgCmd[i].Name))
+			m.Write(fileText, stdoutText)
 			continue
 		}
 
-		m.Write(fmt.Sprintf("[STARTING] PKG_CMD - %s\n", strings.ToUpper(m.PkgCmd[i].Name)))
+		stdoutText, fileText := FormatText(PURPLE_COLOR, "STARTING", fmt.Sprintf("PKG_CMD: %s\n", m.PkgCmd[i].Name))
+		m.Write(fileText, stdoutText)
 
 		for _, pkg := range m.PkgCmd[i].Pkgs {
 			cmd := fmt.Sprintf("%s %s", m.PkgCmd[i].Cmd, pkg)
 
-			m.Write(fmt.Sprintf("[INSTALLING] %s: %s\n", m.PkgCmd[i].Name, pkg))
+			stdoutText, fileText := FormatText(PURPLE_COLOR, "STARTING", fmt.Sprintf("%s: %s\n", m.PkgCmd[i].Name, pkg))
+			m.Write(fileText, stdoutText)
 
 			err := m.exec_cmd(cmd)
 			if err != nil {
-				m.Write(fmt.Sprintf("[ERROR] PKG_CMD: %s => `%s`\n", m.PkgCmd[i].Name, cmd))
+				stdoutText, fileText := FormatText(RED_COLOR, "ERROR", fmt.Sprintf("PKG_CMD: %s => %s\n", m.PkgCmd[i].Name, cmd))
+				m.Write(fileText, stdoutText)
 				continue
 			}
 
-			m.Write(fmt.Sprintf("[INSTALLED] PKG_CMD: %s => %s\n", m.PkgCmd[i].Name, pkg))
+			stdoutText, fileText = FormatText(PURPLE_COLOR, "INSTALLED", fmt.Sprintf("PKG_CMD: %s => %s\n", m.PkgCmd[i].Name, pkg))
+			m.Write(fileText, stdoutText)
 		}
 
-		m.Write("\n")
+		m.Write("\n", "\n")
 	}
 }
 
