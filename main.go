@@ -80,8 +80,6 @@ func (m *Manager) exec_cmd(cmd string) error {
 	c.Stdout = m.f
 	c.Stderr = m.f
 
-	// NOTE: store sucess and failed cmds (task) to database (sqlite)
-
 	err = c.Run()
 	if err != nil {
 		return err
