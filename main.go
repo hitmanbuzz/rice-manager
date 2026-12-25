@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/goccy/go-yaml"
@@ -66,8 +70,12 @@ func (m *Manager) Write(fileText string, stdoutText string) {
 	m.f.WriteString(output.String())
 }
 
-func (m *Manager) exec_cmd(cmd string) error {
-	c := exec.Command("sh", "-ec", cmd)
+func (m *Manager) exec_cmd(ctx context.Context, cmd string) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	c := exec.CommandContext(ctx, "sh", "-ec", cmd)
 
 	currDir, err := os.Getwd()
 	if err != nil {
@@ -75,27 +83,22 @@ func (m *Manager) exec_cmd(cmd string) error {
 	}
 
 	c.Dir = currDir
-	c.Stdin = os.Stdin
-
+	c.Stderr = os.Stdin
 	c.Stdout = m.f
 	c.Stderr = m.f
+	c.WaitDelay = 5 * time.Second
 
-	err = c.Run()
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return c.Run()
 }
 
-func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
+func (m *Manager) handleCmd(ctx context.Context, cmd []Cmd, cmd_type string) error {
 	if len(cmd) == 0 {
 		stdoutText, fileText := FormatText(YELLOW_COLOR, "WARN", fmt.Sprintf("%s: no cmds to execute", cmd_type))
 		m.Write(fileText, stdoutText)
-		return
+		return nil
 	}
 
-	stdoutText, fileText := FormatText(YELLOW_COLOR, "STARTING", fmt.Sprintf("%s\n", cmd_type))
+	stdoutText, fileText := FormatText(PURPLE_COLOR, "STARTING", fmt.Sprintf("%s\n", cmd_type))
 	m.Write(fileText, stdoutText)
 
 	for i := range len(cmd) {
@@ -130,8 +133,12 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 
 		stdoutText, fileText := FormatText(PURPLE_COLOR, "EXECUTING", fmt.Sprintf("%s: %s\n", cmd_type, cmd[i].Name))
 		m.Write(fileText, stdoutText)
-		err := m.exec_cmd(cmds.String())
+		err := m.exec_cmd(ctx, cmds.String())
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+
 			var allCmds strings.Builder
 
 			isStart := true
@@ -164,13 +171,14 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 	}
 
 	m.Write("\n", "\n")
+	return nil
 }
 
-func (m *Manager) handlePkg() {
+func (m *Manager) handlePkg(ctx context.Context) error {
 	if len(m.PkgCmd) == 0 {
 		stdoutText, fileText := FormatText(YELLOW_COLOR, "WARN", "PKG_CMD: no pkg_manager\n")
 		m.Write(fileText, stdoutText)
-		return
+		return nil
 	}
 
 	for i := range len(m.PkgCmd) {
@@ -186,7 +194,7 @@ func (m *Manager) handlePkg() {
 			continue
 		}
 
-		stdoutText, fileText := FormatText(PURPLE_COLOR, "STARTING", fmt.Sprintf("PKG_CMD: %s\n", m.PkgCmd[i].Name))
+		stdoutText, fileText := FormatText(PURPLE_COLOR, "STARTING", fmt.Sprintf("PKG_CMD: %s\n\n", m.PkgCmd[i].Name))
 		m.Write(fileText, stdoutText)
 
 		for _, pkg := range m.PkgCmd[i].Pkgs {
@@ -195,22 +203,28 @@ func (m *Manager) handlePkg() {
 			stdoutText, fileText := FormatText(PURPLE_COLOR, "STARTING", fmt.Sprintf("%s: %s\n", m.PkgCmd[i].Name, pkg))
 			m.Write(fileText, stdoutText)
 
-			err := m.exec_cmd(cmd)
+			err := m.exec_cmd(ctx, cmd)
 			if err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+
 				stdoutText, fileText := FormatText(RED_COLOR, "ERROR", fmt.Sprintf("PKG_CMD: %s => %s\n", m.PkgCmd[i].Name, cmd))
 				m.Write(fileText, stdoutText)
 				continue
 			}
 
-			stdoutText, fileText = FormatText(PURPLE_COLOR, "INSTALLED", fmt.Sprintf("PKG_CMD: %s => %s\n", m.PkgCmd[i].Name, pkg))
+			stdoutText, fileText = FormatText(GREEN_COLOR, "INSTALLED", fmt.Sprintf("PKG_CMD: %s => %s\n\n", m.PkgCmd[i].Name, pkg))
 			m.Write(fileText, stdoutText)
 		}
 
 		m.Write("\n", "\n")
 	}
+
+	return nil
 }
 
-func (m *Manager) Run() {
+func (m *Manager) Run(ctx context.Context) error {
 	f, err := os.OpenFile(LOG_FILE, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
 		// NOTE: we don't exit the program since logging is not necessarily required for the program to work
@@ -229,12 +243,27 @@ func (m *Manager) Run() {
 	m.homeDir = homeDir
 
 	// run cmd
-	m.handleCmd(m.PreCmd, "PRE_CMD")
-	m.handlePkg()
-	m.handleCmd(m.PostCmd, "POST_CMD")
+	err = m.handleCmd(ctx, m.PreCmd, "PRE_CMD")
+	if err != nil {
+		return err
+	}
+
+	err = m.handlePkg(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = m.handleCmd(ctx, m.PostCmd, "POST_CMD")
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func main() {
+	// FIX: ctrl + c should kill the program
+
 	args := os.Args
 
 	if len(args) == 1 || len(args) > 2 {
@@ -257,5 +286,16 @@ func main() {
 		return
 	}
 
-	m.Run()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	err = m.Run(ctx)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			fmt.Fprintln(os.Stderr, "\nCtrl+C pressed, exiting.")
+			os.Exit(130)
+		}
+		fmt.Fprintln(os.Stderr, "\nerror:", err)
+		os.Exit(69)
+	}
 }
