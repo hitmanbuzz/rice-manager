@@ -52,5 +52,5 @@ The above 2 `cmds` will not execute separetely but join so it will first go to d
 
 ### NOTE:
 
-By default, `enable` field on these 3 will be `true` even if you remove that field<br>
-You need to explicity put `false` to mark it as false
+By default, `enable` fields will be `false` if you remove that field<br>
+You need to explicity put `true` to mark it as true

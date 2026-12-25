@@ -13,13 +13,13 @@ import (
 type PkgCmd struct {
 	Name   string   `yaml:"name"`
 	Cmd    string   `yaml:"cmd"`
-	Enable *bool    `yaml:"enable"`
+	Enable bool     `yaml:"enable"`
 	Pkgs   []string `yaml:"pkgs"`
 }
 
 type Cmd struct {
 	Name   string   `yaml:"name"`
-	Enable *bool    `yaml:"enable"`
+	Enable bool     `yaml:"enable"`
 	Cmds   []string `yaml:"cmds"`
 }
 
@@ -101,12 +101,7 @@ func (m *Manager) handleCmd(cmd []Cmd, cmd_type string) {
 	m.Write(fileText, stdoutText)
 
 	for i := range len(cmd) {
-		if cmd[i].Enable == nil {
-			defaultEnable := true
-			cmd[i].Enable = &defaultEnable
-		}
-
-		if *cmd[i].Enable == false {
+		if cmd[i].Enable == false {
 			stdoutText, fileText := FormatText(CYAN_COLOR, "SKIP", fmt.Sprintf("%s: %s\n", cmd_type, cmd[i].Name))
 			m.Write(fileText, stdoutText)
 			continue
@@ -181,12 +176,7 @@ func (m *Manager) handlePkg() {
 	}
 
 	for i := range len(m.PkgCmd) {
-		if m.PkgCmd[i].Enable == nil {
-			defaultEnable := true
-			m.PkgCmd[i].Enable = &defaultEnable
-		}
-
-		if *m.PkgCmd[i].Enable == false {
+		if m.PkgCmd[i].Enable == false {
 			stdoutText, fileText := FormatText(CYAN_COLOR, "SKIP", fmt.Sprintf("PKG_CMD: %s\n\n", m.PkgCmd[i].Name))
 			m.Write(fileText, stdoutText)
 			continue

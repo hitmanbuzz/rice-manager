@@ -1,20 +1,20 @@
 pkg_cmd:
-  - name: pacman 
+  - name: pacman
     cmd: sudo pacman -S --needed --noconfirm
-    enable: false
+    # enable: true
     pkgs:
       - helix
-      - firefox
+      - discord
 
   - name: yay
     cmd: yay -S --needed --noconfirm
-    enable: false
+    # enable: true
     pkgs:
       - helium-browser-bin
 
 pre_cmd:
   - name: install yay
-    enable: false
+    # enable: true
     cmds:
       - sudo pacman -S --needed --noconfirm base-devel git
       - cd /tmp
@@ -25,18 +25,19 @@ pre_cmd:
       - rm -rf yay-bin
 
   - name: create dir in tmp
+    enable: true
     cmds:
       - cd /tmp
-      - mkdir dumb
+      - mkdir test_dir
 
 post_cmd:
   - name: setup git config
-    enable: false
+    enable: true
     cmds:
       - git config --global core.editor helix
       - git config --global init.defaultBranch main
 
   - name: enable system services
-    enable: false
+    # enable: false
     cmds:
        - sudo systemctl enable --now bluetooth NetworkManager upower power-profiles-daemon
