@@ -262,8 +262,6 @@ func (m *Manager) Run(ctx context.Context) error {
 }
 
 func main() {
-	// FIX: ctrl + c should kill the program
-
 	args := os.Args
 
 	if len(args) == 1 || len(args) > 2 {
